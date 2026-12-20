@@ -1,0 +1,133 @@
+#include <Servo.h>
+
+// ================= MOTOR PINS =================
+#define IN1 11
+#define IN2 10
+#define IN3 9
+#define IN4 8
+
+// ================= FLAME SENSORS =================
+#define FLAME_LEFT   A0
+#define FLAME_CENTER A1
+#define FLAME_RIGHT  A2
+
+#define FIRE_DETECT 500     // Flame exists
+#define FIRE_CLOSE  350     // Close enough to extinguish
+
+// ================= SERVO =================
+#define SERVO_PIN 6
+#define SERVO_CENTER  83
+#define SERVO_LEFT    48
+#define SERVO_RIGHT   125
+
+// ================= PUMP =================
+#define PUMP_PIN 7
+
+Servo nozzle;
+
+// ================= MOTOR FUNCTIONS =================
+void stopMotors() {
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, LOW);
+}
+
+void forwardStep() {
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+  delay(200);
+  stopMotors();
+}
+
+void leftStep() {
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+  delay(180);
+  stopMotors();
+}
+
+void rightStep() {
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, LOW);
+  delay(180);
+  stopMotors();
+}
+
+// ================= SETUP =================
+void setup() {
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+  pinMode(IN3, OUTPUT);
+  pinMode(IN4, OUTPUT);
+
+  pinMode(PUMP_PIN, OUTPUT);
+  digitalWrite(PUMP_PIN, LOW);
+
+  nozzle.attach(SERVO_PIN);
+  nozzle.write(SERVO_CENTER);
+
+  stopMotors();
+  delay(2000);   // Startup stability
+}
+
+// ================= LOOP =================
+void loop() {
+
+  int L = analogRead(FLAME_LEFT);
+  int C = analogRead(FLAME_CENTER);
+  int R = analogRead(FLAME_RIGHT);
+
+  // ===== NO FLAME → STAY STOPPED =====
+  if (L > FIRE_DETECT && C > FIRE_DETECT && R > FIRE_DETECT) {
+    stopMotors();
+    delay(150);
+    return;
+  }
+
+  // ===== FLAME PRESENT BUT FAR =====
+  if (C < FIRE_DETECT && C > FIRE_CLOSE) {
+    forwardStep();
+    return;
+  }
+
+  if (L < FIRE_DETECT && L < C) {
+    leftStep();
+    return;
+  }
+
+  if (R < FIRE_DETECT && R < C) {
+    rightStep();
+    return;
+  }
+
+  // ===== FLAME VERY CLOSE → EXTINGUISH =====
+  stopMotors();
+  delay(300);
+
+  // ===== PROPORTIONAL SERVO AIMING =====
+  int diff = R - L;          // +ve → flame left, -ve → flame right
+  int offset = diff / 10;   // Scaling factor (smooth control)
+
+  offset = constrain(offset, -25, 25);
+
+  int servoAngle = SERVO_CENTER + offset;
+  servoAngle = constrain(servoAngle, SERVO_LEFT, SERVO_RIGHT);
+
+  nozzle.write(servoAngle);
+  delay(700);   // Servo settle time
+
+  // ===== SPRAY WATER =====
+  digitalWrite(PUMP_PIN, HIGH);
+  delay(1500);
+  digitalWrite(PUMP_PIN, LOW);
+
+  nozzle.write(SERVO_CENTER);
+  delay(800);
+}
